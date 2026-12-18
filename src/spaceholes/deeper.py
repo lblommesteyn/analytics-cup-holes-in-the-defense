@@ -169,7 +169,8 @@ def attribute_holes(gf: GameField, holes: pd.DataFrame, lookback_s=1.0, help_ft=
             cause = "drifted away"
         poss = gf.ev["possessions"]
         def_team = int(poss["defTeamId"].values[ctx.possession_idx[r0]]) if ctx.possession_idx[r0] >= 0 else -1
-        recs.append(dict(game=gf.g, period=int(tr.period[r1]), def_id=did, def_team=def_team, cause=cause, dist_before=d0[k], dist_after=d1,
+        recs.append(dict(game=gf.g, period=int(tr.period[r1]), birth_frame=f1, chance=int(h["chance"]), x=c[0], y=c[1],
+                         n_extrap=int(10 - p0["off_det"][0].sum() - p0["def_det"][0].sum()), def_id=did, def_team=def_team, cause=cause, dist_before=d0[k], dist_after=d1,
                          moved_away=d1 - d0[k], ball_dist_change=db1 - db0, mass=h["max_mass"], lifetime_s=h["lifetime_s"],
                          used=bool(h["used"])))
     return pd.DataFrame(recs)

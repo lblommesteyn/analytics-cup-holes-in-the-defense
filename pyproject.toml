@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spaceholes"
+version = "0.2.0"
+description = "Exploitable space and holes in the defense from basketball tracking data (SkillCorner open data)"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Luke Blommesteyn" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy==1.26.4",
+    "pandas==3.0.6",
+    "scipy==1.17.1",
+    "scikit-learn==1.10.0",
+    "matplotlib==3.11.2",
+    "pyarrow==16.1.0",
+    "mplbasketball==1.0.1",
+    "jupyter",
+    "nbconvert",
+    "nbformat",
+    "ipykernel",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["spaceholes*"]

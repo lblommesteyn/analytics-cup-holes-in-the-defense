@@ -8,3 +8,4 @@ mplbasketball==1.0.1
 jupyter
 nbconvert
 ipykernel
+nbformat
