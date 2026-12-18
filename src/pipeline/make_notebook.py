@@ -18,7 +18,7 @@ def code(s):
 
 md(r"""
 # Holes in the Defense
-### Help defense leaves the biggest holes in basketball. Here is how to measure them from broadcast tracking.
+### A measure of offensive advantage from broadcast tracking that reads screens, drives, coverages and passes the way coaches do.
 
 *SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open data.* This notebook is the full evidence behind the
 [README](README.md). Every number is computed from `results/`, which `src/pipeline/` builds from SkillCorner's public release.
@@ -46,7 +46,8 @@ display(Image(str(FIG_DIR / "hero_drive_still.png"), width=560))   # animated: f
 md(r"""
 *[▶ Watch it animated](figures/hero_drive.gif).* *A drive from the top pulls three defenders into the lane. The bright, hatched space that opens on the weak side is a **hole**:
 valuable court the offense would reach before any defender, with nobody standing in it yet. The purple trace is the
-offense's **exploitable space** $A$, which more than doubles in a second and a half.*
+offense's **exploitable space** $A$, which more than doubles in a second and a half. (Chosen by rule: an 85th-97th
+percentile drive with clean tracking.)*
 
 **At a glance**
 
@@ -55,8 +56,9 @@ offense's **exploitable space** $A$, which more than doubles in a second and a h
 | **The measure** | $A$: court the offense reaches first × what a shot there is worth, five times a second, with SkillCorner's own tracking error built in |
 | **It's right where baselines are wrong** | picks +50, drives +44, closeouts −16 vs. no action; Voronoi calls the closeout an offensive gain |
 | **It predicts** | +0.04 AUC for a shot in the next 3 s over 16 spacing features, held out by game |
-| **Help leaves the holes** | 52% of all hole space opens when a defender helps toward the ball, six times what beaten on-ball defenders leave |
-| **The skip pass** | spends team space (−18) to deliver the most open receiver of any pass |
+| **One currency for coverages** | over +59, switch +36, under +29; a whipped off-ball screen goes with nothing |
+| **The skip pass** | spends team space (−18), yet 38% of skips become assist opportunities (≤24% for other passes) |
+| **Not yet** | which defender left a hole: hole births follow what defenders were doing anyway |
 """)
 md(r"""
 ## 1. The model
@@ -109,27 +111,33 @@ Gradient boosting narrows the gaps but the field still helps on blow-bys and on 
 not the whole possession.
 """)
 md(r"""
-## 3. Who leaves the holes?
+## 3. Who leaves the holes? A negative result
 
-I tracked 15,795 holes frame to frame. Each one is attributed to the defender who stood nearest its birthplace one second earlier,
-and that second is classified with SkillCorner's matchups and the ball:
+I tracked 15,533 holes frame to frame on trusted samples only: no blind frames, at most two extrapolated players, and no
+linking across camera cuts. Each hole is attributed to the defender who stood nearest its birthplace one second earlier, and his
+second is classified **from his own movement only**:
 
-* **on-ball defender beaten** — he was assigned to the handler;
-* **switch** — his assignment changed;
-* **helped toward the ball** — he closed at least 3 ft on the ball;
-* **outpaced** — he didn't move away; the offense's movement took the space;
-* **drifted away** — none of the above.
+* **guarding the ball**: assigned (SkillCorner matchups) to the handler;
+* **switching**: his assignment changed;
+* **helped toward the ball**: he himself closed at least 3 ft on where the ball *was*;
+* **stood still**: he moved less than 2 ft;
+* **moved elsewhere**: anything else.
+
+The key step is the **base rate**: 13,576 random defender-seconds classified the same way. A behaviour that leaves holes
+should precede them more often than defenders do it.
 """)
 code(r"""
 F.fig_who_leaves();
 """)
 md(r"""
-**Help is where holes come from.** Help rotations leave 43% of holes and 52% of hole space. Those holes are twice the size of a
-beaten on-ball defender's and draw the ball almost twice as often. Drifting away is rare (10%) but leaves the most-used holes of all.
-A third open with the defender not moving at all: the offense simply outran him.
+**No behaviour stands out.** Every behaviour precedes holes at almost its base rate. Help is, if anything, slightly
+*under*-represented (0.85). The one difference is size: holes near the on-ball defender carry 1.44× the space, because the
+ball's surroundings are valuable.
 
-**But this isn't a player rating yet.** A defender's first-half rate predicts his second-half rate at a rank correlation of only
-**0.06** (113 defenders). Ten games can't tell a bad defender from a busy one, so I report causes and leave out a leaderboard.
+An earlier version of this analysis, with "help" defined as *the distance to the ball shrinking* and no base rate, reported that help
+leaves most holes. Both choices were wrong. Mostly the ball was moving toward the defender, and defenders spend a third of
+their time near the ball anyway. Per-defender rates are also unstable (first-half vs second-half rank correlation 0.16).
+Nearest-defender attribution can't assign blame. A counterfactual is needed: where *should* the defender have been?
 """)
 md(r"""
 ## 4. Does the offense find them? The skip pass
@@ -141,7 +149,9 @@ code(r"""
 F.fig_passes();
 """)
 md(r"""
-The skip spends team space, yet it delivers the most open receiver of any pass and the highest assist-opportunity rate. Two cautions:
+The skip spends team space (−18; 95% CI with games resampled −33 to −2). Yet the receiver gains +0.08 points of openness
+[0.04, 0.12], driven by control rather than by standing in a better spot, and 38% [31–45%] of skips become assist opportunities,
+against at most 24% (CI up to 28%) for shorter passes. The openness gain over 20–30 ft passes is within noise. Two cautions:
 
 * Passers find the most open teammate 24% of the time, the same as a random choice among four. Openness away from the ball isn't
   *reachable* openness, so a passing model has to price the lane and the flight.
@@ -154,8 +164,9 @@ code(r"""
 F.fig_coverages(d);
 """)
 md(r"""
-Fighting over a screen concedes about 25 more than switching or going under. A show concedes more than a drop. A step-up screen
-concedes more than twice what a wing screen does. A whipped off-ball screen concedes nothing.
+These are associations, not effects: defenses choose coverages by personnel and situation. Still, the ordering matches the
+coaching vocabulary. A handler fighting over goes with about 25 more than switching or going under, and a show with more than a
+drop. A step-up screen goes with more than twice the space of a wing screen, and a whipped off-ball screen with none.
 
 ## 6. Does openness convert?
 """)
@@ -179,13 +190,12 @@ results. The two choices that should matter do: the value map, and above all the
 
 ## 8. Using it, and its limits
 
-* **Scouting:** which coverage concedes least against a given action.
-* **Defensive review:** was a hole the price of stopping the ball, or one nobody had to leave?
+* **Scouting:** compare coverages against an opponent's actions in one currency.
 * **Film tagging:** big holes the ball never reached are advantages left on the floor.
 
 **Limits.** The data are ten games. The model can't see defensive intent: a defender sagging off a poor shooter on purpose registers
-as a hole. Every player shares one movement model. **Next:** a passing model that prices reachable openness, and per-player movement
-limits, on full-season tracking. The library (`src/spaceholes`) runs unchanged on any SkillCorner basketball game.
+as a hole, and the 0.5-point threshold counts much of the perimeter. Every player shares one movement model. **Next:** counterfactual
+hole attribution, a passing model that prices reachable openness, and per-player movement limits, on full-season tracking. The library (`src/spaceholes`) runs unchanged on any SkillCorner basketball game.
 """)
 
 nb = nbf.v4.new_notebook()

@@ -155,34 +155,28 @@ def fig_prediction():
     return fig
 
 
-# ------------------------------------------------------------------ Figure 4: Q2 who leaves holes
+# ------------------------------------------------------------------ Figure 4: Q2 who leaves holes (base-rate check)
 def fig_who_leaves():
-    H = pd.read_parquet(OUT_DIR / "hole_attribution.parquet")
-    order = ["help toward the ball", "outpaced (did not move away)", "on-ball defender beaten", "drifted away", "switch"]
-    lab = {"help toward the ball": "Helped toward the ball", "outpaced (did not move away)": "Outpaced (didn't move)",
-           "on-ball defender beaten": "On-ball defender beaten", "drifted away": "Drifted away", "switch": "Switch"}
-    g = H.groupby("cause").agg(n=("mass", "size"), mass=("mass", "sum"), size=("mass", "mean"), used=("used", "mean")).reindex(order)
-    g["share_n"], g["share_m"] = g.n / g.n.sum(), g.mass / g.mass.sum()
-    fig, axes = plt.subplots(1, 3, figsize=(13, 3.6), sharey=True, gridspec_kw=dict(width_ratios=[1.4, 1, 1]))
+    T = pd.read_csv(OUT_DIR / "hole_causes.csv", index_col=0)
+    lab = {"guarding the ball": "Guarding the ball", "switch": "Switching", "helped toward the ball": "Helped toward the ball",
+           "stood still": "Stood still", "moved elsewhere": "Moved elsewhere"}
+    order = [c for c in lab if c in T.index]
+    T = T.reindex(order)
     y = np.arange(len(order))[::-1]
-    hl = [c == "help toward the ball" for c in order]
-    axes[0].barh(y + 0.18, g.share_n, 0.36, color=GREY, label="share of holes")
-    axes[0].barh(y - 0.18, g.share_m, 0.36, color=[OURS if h else "#8f8f8f" for h in hl], label="share of hole size")
-    for yi, a, b in zip(y, g.share_n, g.share_m):
-        axes[0].text(b + 0.01, yi - 0.18, f"{b:.0%}", va="center", fontsize=8.5)
-    axes[0].legend(loc="lower right", fontsize=8.5)
-    axes[0].set_title("Where holes come from")
-    axes[1].barh(y, g["size"], color=[OURS if h else "#8f8f8f" for h in hl])
-    axes[1].set_title("Mean hole size (ft²·pts)")
-    for yi, v in zip(y, g["size"]):
-        axes[1].text(v + 1, yi, f"{v:.0f}", va="center", fontsize=8.5)
-    axes[2].barh(y, g["used"], color=[OURS if h else "#8f8f8f" for h in hl])
-    for yi, v in zip(y, g["used"]):
-        axes[2].text(v + 0.002, yi, f"{v:.1%}", va="center", fontsize=8.5)
-    axes[2].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    axes[2].set_title("Ball goes there before it closes")
+    fig, axes = plt.subplots(1, 2, figsize=(12, 3.5), sharey=True)
+    for ax, (col, lo, hi, title) in zip(axes, (("ratio_holes", "ratio_holes_lo", "ratio_holes_hi", "Holes born after it, vs. how often defenders do it"),
+                                               ("ratio_mass", "ratio_mass_lo", "ratio_mass_hi", "Hole space born after it, vs. how often defenders do it"))):
+        for yi, (_, r) in zip(y, T.iterrows()):
+            sig = r[lo] > 1 or r[hi] < 1
+            ax.plot([r[lo], r[hi]], [yi, yi], color=OURS if sig else GREY, lw=2.4, solid_capstyle="round")
+            ax.scatter([r[col]], [yi], color=OURS if sig else "#8f8f8f", s=45, zorder=3)
+            ax.text(r[hi] + 0.03, yi, f"{r[col]:.2f}", va="center", fontsize=9)
+        ax.axvline(1, color=INK, lw=0.9, ls="--")
+        ax.set_title(title, fontsize=10.5)
+        ax.set_xlim(0.3, 1.9)
     axes[0].set_yticks(y, [lab[c] for c in order])
-    fig.suptitle("Help defense leaves over half of all hole space; its holes are twice the size of a beaten on-ball defender's",
+    fig.supxlabel("ratio to the base rate (1 = no different from any other defender-second); 95% CI with games resampled", fontsize=9.5)
+    fig.suptitle("Who leaves the holes? Compared with how often defenders do each thing, no behaviour stands out",
                  x=0.01, ha="left", fontsize=12, fontweight="bold")
     fig.tight_layout()
     return fig
@@ -248,7 +242,7 @@ def fig_coverages(d):
     for t in ax.get_yticklabels():
         if not t.get_text().startswith("  "):
             t.set_fontweight("bold")
-    ax.set_xlabel("space conceded to the offense vs. no action (95% bootstrap CI)")
+    ax.set_xlabel("change in exploitable space after the screen vs. no action (95% bootstrap CI)")
     ax.set_xlim(-12, 90)
     ax.set_title("One currency for every coverage call", fontsize=12)
     fig.tight_layout()

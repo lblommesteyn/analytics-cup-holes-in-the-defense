@@ -23,8 +23,8 @@ from sklearn.preprocessing import StandardScaler  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from spaceholes.config import FIG_DIR, GAME_IDS, OUT_DIR  # noqa: E402
-from spaceholes.deeper import (GameField, attribute_holes, defender_exposure, pass_table,  # noqa: E402
-                               shot_table, team_names)
+from spaceholes.deeper import (CAUSES, GameField, attribute_holes, base_rate_seconds, defender_exposure,  # noqa: E402
+                               pass_table, shot_table, team_names)
 
 
 def logo_auc(df, feats, target):
@@ -41,11 +41,12 @@ def logo_auc(df, feats, target):
 
 def main():
     holes = pd.read_parquet(OUT_DIR / "holes.parquet")
-    P, Hh, S, expo, team_samples = [], [], [], [], []
+    P, Hh, S, expo, team_samples, B = [], [], [], [], [], []
     for g in GAME_IDS:
         gf = GameField(g)
         P.append(pass_table(gf))
         Hh.append(attribute_holes(gf, holes))
+        B.append(base_rate_seconds(gf))
         S.append(shot_table(gf))
         e = defender_exposure(gf)
         expo.append(e.assign(game=g))
@@ -54,7 +55,8 @@ def main():
         dteam = poss["defTeamId"].values[pidx[pidx >= 0]]
         team_samples.append(pd.Series(dteam).value_counts())
         print(g, "done", flush=True)
-    P, Hh, S = (pd.concat(x, ignore_index=True) for x in (P, Hh, S))
+    P, Hh, S, B = (pd.concat(x, ignore_index=True) for x in (P, Hh, S, B))
+    B.to_parquet(OUT_DIR / "base_rate_seconds.parquet", index=False)
     expo_g = pd.concat(expo, ignore_index=True)
     expo = expo_g.groupby("def_id").samples.sum()
     team_samples = pd.concat(team_samples).groupby(level=0).sum()
@@ -76,6 +78,18 @@ def main():
         L.append(f"{b:16s} {len(d):5d} {d.dA.mean():10.1f} {d.O_passer.mean():9.3f} {d.O_receiver.mean():11.3f} {d.gain_O.mean():+9.3f} {d.to_best.mean():13.2f} {d.assist_opp.mean():11.2f}")
     L.append(f"all              {len(P):5d} {P.dA.mean():10.1f} {P.O_passer.mean():9.3f} {P.O_receiver.mean():11.3f} {P.gain_O.mean():+9.3f} {P.to_best.mean():13.2f} {P.assist_opp.mean():11.2f}")
     L.append("('to most open' = receiver was the most open of the four teammates; a random choice would give 0.25)")
+    rngp = np.random.default_rng(1)
+    pb = []
+    for _ in range(1000):  # resample whole games
+        gs = rngp.choice(GAME_IDS, len(GAME_IDS))
+        x = pd.concat([P[P.game == g] for g in gs])
+        pb.append(x.groupby("dist_bin", observed=True).agg(gain=("gain_O", "mean"), ao=("assist_opp", "mean"), dA=("dA", "mean")))
+    pb = pd.concat(pb)
+    ci = pb.groupby(level=0).quantile([0.025, 0.975]).unstack()
+    ci.to_csv(OUT_DIR / "pass_ci.csv")
+    for b_ in ci.index:
+        L.append(f"  95% CI (games resampled) {b_:14s} openness gained [{ci.loc[b_, ('gain', 0.025)]:+.3f}, {ci.loc[b_, ('gain', 0.975)]:+.3f}]  "
+                 f"assist opp [{ci.loc[b_, ('ao', 0.025)]:.2f}, {ci.loc[b_, ('ao', 0.975)]:.2f}]  team dA [{ci.loc[b_, ('dA', 0.025)]:+.1f}, {ci.loc[b_, ('dA', 0.975)]:+.1f}]")
     rho, p = stats.spearmanr(P["distance"], P["gain_O"])
     L.append(f"spearman(distance, openness gained) = {rho:.3f} (p = {p:.1e})")
     q = P.dropna(subset=["ndd_receiver", "O_receiver"])
@@ -87,25 +101,40 @@ def main():
     L.append("")
 
     # ---------------- Q2
-    L.append("Q2. Who leaves the holes, and why?  (hole births attributed to the defender nearest the birthplace 1 s earlier)")
-    L.append(f"holes attributed: {len(Hh)} of {len(holes)} (the rest are born at the start of a chance)")
-    L.append(f"vacating defender moved {Hh.moved_away.median():.1f} ft further from the hole over the second (median); "
-             f"was {Hh.dist_before.median():.1f} ft from it before")
-    L.append(f"{'cause':30s} {'share':>6s} {'mean mass':>10s} {'life (s)':>9s} {'used by ball':>13s}")
-    for c, d in Hh.groupby("cause"):
-        L.append(f"{c:30s} {len(d) / len(Hh):6.2f} {d.mass.mean():10.1f} {d.lifetime_s.mean():9.2f} {d.used.mean():13.3f}")
+    L.append("Q2. Who leaves the holes, and why?  (hole births attributed to the defender nearest the birthplace 1 s earlier;")
+    L.append("    trusted samples only, holes born right after a chance start or camera cut excluded)")
+    L.append(f"holes attributed: {len(Hh)} of {len(holes)} tracked;  base-rate defender-seconds: {len(B)}")
+    L.append(f"nearest defender was {Hh.dist_before.median():.1f} ft from the birthplace (median) and moved {Hh.moved.median():.1f} ft that second")
+
+    def shares(h, b):
+        out = pd.DataFrame({"holes": h.cause.value_counts(normalize=True), "mass": h.groupby("cause").mass.sum() / h.mass.sum(),
+                            "base": b.cause.value_counts(normalize=True)}).reindex(CAUSES).fillna(0)
+        out["ratio_holes"] = out.holes / out.base
+        out["ratio_mass"] = out.mass / out.base
+        return out
+
+    T = shares(Hh, B)
+    rng = np.random.default_rng(0)
+    boots = []
+    for _ in range(1000):  # resample whole games: holes within a game are not independent
+        gs = rng.choice(GAME_IDS, len(GAME_IDS))
+        hb = pd.concat([Hh[Hh.game == g] for g in gs])
+        bb = pd.concat([B[B.game == g] for g in gs])
+        boots.append(shares(hb, bb)[["ratio_holes", "ratio_mass"]])
+    lo = pd.concat(boots).groupby(level=0).quantile(0.025).reindex(CAUSES)
+    hi = pd.concat(boots).groupby(level=0).quantile(0.975).reindex(CAUSES)
+    T["mean_mass"] = Hh.groupby("cause").mass.mean().reindex(CAUSES)
+    T["used"] = Hh.groupby("cause").used.mean().reindex(CAUSES)
+    T["ratio_holes_lo"], T["ratio_holes_hi"] = lo.ratio_holes, hi.ratio_holes
+    T["ratio_mass_lo"], T["ratio_mass_hi"] = lo.ratio_mass, hi.ratio_mass
+    T.to_csv(OUT_DIR / "hole_causes.csv")
+    L.append(f"{'what the defender did':24s} {'holes':>6s} {'space':>6s} {'all secs':>8s} {'ratio holes [95% CI]':>22s} {'ratio space [95% CI]':>22s} {'mean size':>9s} {'used':>6s}")
+    for c, r in T.iterrows():
+        L.append(f"{c:24s} {r.holes:6.3f} {r.mass:6.3f} {r.base:8.3f}   {r.ratio_holes:5.2f} [{r.ratio_holes_lo:4.2f}, {r.ratio_holes_hi:4.2f}]   "
+                 f"{r.ratio_mass:5.2f} [{r.ratio_mass_lo:4.2f}, {r.ratio_mass_hi:4.2f}] {r.mean_mass:9.1f} {r.used:6.3f}")
+    L.append("(ratio = share of holes or of hole space / share of all defender-seconds; > 1 means over-represented)")
     L.append("")
-    L.append("teams: holes vacated per 100 defensive half-court samples (5 Hz) and help share")
-    tt = Hh.groupby("def_team").agg(n=("mass", "size"), mass=("mass", "sum"), help=("cause", lambda s: (s == "help toward the ball").mean()),
-                                    beaten=("cause", lambda s: (s == "on-ball defender beaten").mean()), used=("used", "mean"))
-    tt["samples"] = team_samples.reindex(tt.index).values
-    tt["per100"] = 100 * tt.n / tt.samples
-    tt["mass_per100"] = 100 * tt.mass / tt.samples
-    for tid, r in tt.sort_values("mass_per100").iterrows():
-        L.append(f"  {teams.get(tid, tid):28s} samples {int(r.samples):5d}  holes/100 {r.per100:5.2f}  mass/100 {r.mass_per100:6.1f}  "
-                 f"help {r.help:.2f}  beaten {r.beaten:.2f}  used {r.used:.2f}")
-    L.append("")
-    pp = Hh.groupby("def_id").agg(n=("mass", "size"), mass=("mass", "sum"), help=("cause", lambda s: (s == "help toward the ball").mean()))
+    pp = Hh.groupby("def_id").agg(n=("mass", "size"), mass=("mass", "sum"))
     pp["samples"] = expo.reindex(pp.index).values
     pp = pp[pp.samples >= 1500]  # >= 5 min of half-court defence
     k = 1500

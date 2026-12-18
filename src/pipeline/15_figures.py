@@ -32,14 +32,13 @@ for name, make in out.items():
     plt.close(fig)
     print(name)
 
-# README Figure 2: two panels stacked (actions vs baselines; where holes come from)
-ims = [Image.open(FIG_DIR / n).convert("RGB") for n in ("fig2_actions_vs_baselines.png", "fig4_who_leaves_holes.png")]
+# README Figure 2: two panels stacked (actions vs baselines; coverage calls), centred, not rescaled
+ims = [Image.open(FIG_DIR / n).convert("RGB") for n in ("fig2_actions_vs_baselines.png", "fig6_coverages.png")]
 w = max(i.width for i in ims)
-ims = [i.resize((w, int(i.height * w / i.width))) for i in ims]
 canvas = Image.new("RGB", (w, sum(i.height for i in ims) + 30), "white")
 y = 0
 for i in ims:
-    canvas.paste(i, (0, y))
+    canvas.paste(i, ((w - i.width) // 2, y))
     y += i.height + 30
 canvas.save(FIG_DIR / "readme_results.png", optimize=True)
 print("readme_results.png")

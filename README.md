@@ -1,19 +1,20 @@
 # Holes in the Defense
 
-**Help defense leaves the biggest holes in basketball. Here is how to measure them from broadcast tracking.**
+**A measure of offensive advantage from broadcast tracking that reads screens, drives, coverages and passes the way coaches do, where simpler models of space get the sign wrong.**
 
 SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open data · 🎬 [3-minute video](VIDEO_URL) · ▶️ [animated example](figures/hero_drive.gif) · 📓 [full analysis notebook](submission.ipynb)
 
 ### At a glance
 
 * **One number for advantage.** *Exploitable space* $A$: court the offense would reach first, weighted by its shot value, five times a second.
-* **It moves the way coaches say it should.** Picks +50, drives +44, closeouts −16 against random moments with no action. Voronoi gets two of these signs wrong.
-* **Help leaves the holes.** 43% of empty holes, and 52% of all hole space, open when a defender helps toward the ball: six times the hole space left by beaten on-ball defenders.
-* **The skip pass spends space to buy a shooter.** Team space falls during a skip (−18), but the skip delivers the most open receiver of any pass and the highest assist-opportunity rate (38%).
+* **Right where baselines are wrong.** Picks +50, drives +44, closeouts −16 against random moments with no action. Voronoi scores the closeout as an offensive *gain*.
+* **One currency for coverage calls.** A handler fighting over a screen goes with +59, switching +36, going under +29. A whipped off-ball screen goes with nothing.
+* **The skip pass.** Team space falls while the ball is in the air (−18), yet 38% of skips become assist opportunities, against at most 24% for any other pass length.
+* **What it can't do yet.** Say *which defender* left a hole. Hole births track what defenders were doing anyway (§4).
 
 ## 1. The question
 
-Coaches talk about *advantage*: a screen puts a defender a step behind, help leaves a shooter, a rotation repairs it. The play-by-play records only how the possession ended. I wanted to measure the advantage itself, then ask where holes in a defense come from and whether the offense finds them.
+Coaches talk about *advantage*: a screen puts a defender a step behind, a rotation repairs it. The play-by-play records only how the possession ended. I wanted one continuous measure of advantage, from broadcast tracking, that behaves the way basketball says it should.
 
 ## 2. The model
 
@@ -27,40 +28,37 @@ Coaches talk about *advantage*: a screen puts a defender a step behind, help lea
 
 ## 3. Does it measure advantage?
 
-I aligned $A$ to every marked action and to random moments with no action. Nothing was tuned.
-
-* **Direction and size.** Screens and drives create space; the closeout, the one defensive action, is the only one that destroys it (Figure 2, top). Nearly all of what a pick or drive creates is *empty* space: the defense pulled out of shape.
-* **Baselines fail.** Voronoi scores the closeout **+23**, because a defender sprinting at the ball gives up the cells behind him. Nearest-defender distance barely moves for any action.
-* **Prediction.** Training on nine games and testing on the tenth, the field adds 0.04 AUC to 16 spacing and defender features for "a shot in the next 3 s" (0.72 → 0.77). It also improves prediction of SkillCorner's *shot quality* for the next shot ($R^2$ 0.16 → 0.20). Voronoi adds about a third as much.
-* **Robustness.** Resampling positions from their stated error, or varying any movement constant, keeps per-action changes correlated above 0.96. Only the control model matters (Voronoi: 0.39).
-
 ![Figure 2](figures/readme_results.png)
 
-**Figure 2.** *Top:* change in exploitable space after each action under three models of court control; red marks a sign a coach would call wrong. *Bottom:* 14,271 holes, each attributed to the defender who stood nearest its birthplace a second earlier, by what that defender did.
+**Figure 2.** *Top:* change in $A$ after each action under three models of court control. Red marks a sign a coach would call wrong. *Bottom:* the same measure split by SkillCorner's coverage labels.
 
-## 4. What it finds
+* **Direction and size.** Screens and drives create space, and the closeout is the only action that destroys it. Nearly all of it is *empty* space: the defense pulled out of shape. Nothing was tuned; results hold against a shot-clock-matched null.
+* **Baselines fail.** Voronoi scores the closeout **+23**, because a defender sprinting at the ball gives up the cells behind him.
+* **Prediction.** Held out by game, the field adds 0.04 AUC to 16 spacing and defender features for "a shot in the next 3 s" (logistic, 0.72 → 0.77); gradient boosting narrows that below 0.01 but still improves prediction of SkillCorner's next-shot *quality* ($R^2$ 0.16 → 0.20).
+* **Robustness.** Resampling positions from their stated error, or varying any movement constant, keeps per-action changes correlated above 0.96. Only the control model matters (Voronoi: 0.39).
+* **Coverages (bottom).** These are associations, not effects: defenses choose coverages by personnel. Still, the ordering matches coaching vocabulary: over > switch > under, and show > drop. A step-up screen goes with more than twice the space of a wing screen.
 
-**Help leaves the holes (Figure 2, bottom).** Using SkillCorner's matchups, I classified what the responsible defender did in the second before each hole opened. When he moved at least 3 ft toward the ball, his hole is twice the size of a beaten on-ball defender's (65 vs 36) and draws the ball almost twice as often (9.5% vs 5.3%). A third of holes open with the defender not moving at all: the offense outran him.
+## 4. What it finds, and what it doesn't
 
-**But not yet a player rating.** A defender's first-half rate barely predicts his second-half rate (rank correlation 0.06). Ten games can't separate a bad defender from a busy one, so I report causes, not names.
+**The skip pass spends space to buy a shot.** Team space falls most during a skip (−18; 95% CI with games resampled −33 to −2). Yet the receiver is more open than the passer, by +0.08 points [0.04, 0.12], and 38% [31–45%] of skips become assist opportunities.
 
-**Coverages, in one currency.** Fighting over a screen concedes +59, switching +36, going under +29. A show concedes more than a drop (+58 vs +47). A step-up screen concedes more than twice what a wing screen does (+65 vs +27). A *whipped* off-ball screen concedes nothing.
+**Who leaves a hole? Not answerable yet, and that is a result.** I tracked 15,533 holes (trusted frames only), attributed each to the defender nearest its birthplace a second earlier, and classified his second (guarding the ball, switching, helping, standing still, moving elsewhere) alongside 13,576 random defender-seconds. Every behaviour precedes holes at almost exactly its base rate (ratios 0.85–1.04). An earlier version suggested "help leaves the holes"; that was the ball moving toward defenders, with no base rate. Per-defender rates are also unstable (first-half vs second-half rank correlation 0.16). The one difference: holes near the on-ball defender are bigger (1.44× the space).
 
-**What it doesn't do.** Shooter openness lifts FG% from 36% to 51% across terciles but adds nothing to SkillCorner's `shotQuality`, and nothing predicts a chance's points. The field measures how advantage is created and repaired, not who converts it.
+**Conversion.** Shooter openness lifts FG% from 36% to 51% across terciles but adds nothing to SkillCorner's `shotQuality`. The field measures how advantage is created, not who converts it.
 
 ## 5. How a team would use it
 
-* **Scouting:** which coverage concedes least against a given action.
-* **Defensive review:** was a hole the price of stopping the ball, or one nobody had to leave?
+* **Scouting:** compare coverages against an opponent's actions in one currency.
 * **Film tagging:** big holes the ball never reached are advantages left on the floor.
+* **Research:** a reusable, uncertainty-aware control model for any SkillCorner game.
 
 ## 6. Limits
 
-Ten games. No defensive intent: sagging off a poor shooter registers as a hole. One movement model for everyone. Next: a passing model that prices *reachable* openness, on full-season tracking.
+Ten games. No defensive intent: sagging off a poor shooter registers as a hole, and the 0.5-point threshold counts much of the perimeter. One movement model for everyone. Next: counterfactual attribution and a passing model that prices *reachable* openness, on full-season tracking.
 
 ## Reproduce
 
-Python 3.12. From a clean environment:
+Python 3.11+. From a clean environment:
 
 ```bash
 git clone https://github.com/lblommesteyn/analytics-cup-holes-in-the-defense && cd analytics-cup-holes-in-the-defense
@@ -69,8 +67,6 @@ pip install -e .                                          # installs the spaceho
 jupyter nbconvert --to notebook --execute submission.ipynb   # ~2 min, reads results/, downloads one game
 ```
 
-Games download on first use from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball); no data is stored here. To rebuild every result, run `src/pipeline/01…15` in order (about 10 minutes per game per core).
+Games download on first use from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball); no data is stored here. To rebuild every result, run `src/pipeline/01…15` in order (about 10 minutes per game per core). `src/spaceholes/` is the reusable library, `src/pipeline/` the stages, and `results/` the tables behind every number.
 
-`src/spaceholes/` is the reusable library; `src/pipeline/` holds the stages; `results/` holds the tables behind every number.
-
-*An early version of the field (without the hole attribution, pass and conversion analyses) was posted on my site in September 2026. Data © SkillCorner. Code: MIT ([LICENSE.md](LICENSE.md)).*
+*An early version of the field (without the hole tracking, attribution, pass and conversion analyses) was posted on my site in September 2026. Data © SkillCorner. Code: MIT ([LICENSE.md](LICENSE.md)).*

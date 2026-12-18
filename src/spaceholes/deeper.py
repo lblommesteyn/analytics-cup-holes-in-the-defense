@@ -6,7 +6,8 @@ Q1  Do passes find holes?   Per-player openness O_p = max of H within 4 ft of th
     is read at the ball's destination instead of as a change in A?
 Q2  Who leaves the holes, and why?  Each tracked hole (stage 8) is attributed to the defender who
     was nearest its birthplace one second earlier, and that defender's second is classified:
-    guarding the ball, sinking toward the ball (help), switching, outpaced without moving away, or drifting away.
+    guarding the ball, switching, helping toward the ball, standing still or moving elsewhere, and compared with the
+    same classification of random defender-seconds (the base rate).
 Q3  Does openness convert?  Shooter openness at release against the make, next to SkillCorner's
     own shotQuality.
 """
@@ -127,52 +128,101 @@ def assigned(mlook, def_id, frame):
     return int(hit[-1, 2]) if len(hit) else -1
 
 
-def attribute_holes(gf: GameField, holes: pd.DataFrame, lookback_s=1.0, help_ft=3.0):
+CAUSES = ["guarding the ball", "switch", "helped toward the ball", "stood still", "moved elsewhere"]
+
+
+def classify_second(tr, ctx, mlook, did, r0, r1, help_ft=3.0, still_ft=2.0):
+    """What defender `did` did between live rows r0 and r1 (about 1 s apart), from his own movement only.
+
+    guarding the ball: assigned (SkillCorner matchups) to the handler at r0;
+    switch: his assignment changed between r0 and r1;
+    helped toward the ball: he himself closed >= help_ft on where the ball WAS at r0 (so the ball moving to him doesn't count);
+    stood still: he moved < still_ft;  moved elsewhere: anything else.
+    Returns (cause, k0, k1) or None if he isn't on the floor at both rows.
+    """
+    p0 = attack_frame_positions(tr, ctx, np.array([r0]))
+    p1 = attack_frame_positions(tr, ctx, np.array([r1]))
+    if did not in p0["def_id"][0] or did not in p1["def_id"][0]:
+        return None
+    k0 = int(np.flatnonzero(p0["def_id"][0] == did)[0])
+    k1 = int(np.flatnonzero(p1["def_id"][0] == did)[0])
+    x0, x1, b0 = p0["def_xy"][0][k0], p1["def_xy"][0][k1], p0["ball"][0, :2]
+    f0, f1 = int(tr.frame[r0]), int(tr.frame[r1])
+    man0, man1 = assigned(mlook, did, f0), assigned(mlook, did, f1)
+    if man0 >= 0 and man0 == int(ctx.handler_id[r0]):
+        cause = "guarding the ball"
+    elif man0 >= 0 and man1 >= 0 and man0 != man1:
+        cause = "switch"
+    elif np.linalg.norm(x0 - b0) - np.linalg.norm(x1 - b0) >= help_ft:
+        cause = "helped toward the ball"
+    elif np.linalg.norm(x1 - x0) < still_ft:
+        cause = "stood still"
+    else:
+        cause = "moved elsewhere"
+    return cause, p0, p1, k0, k1
+
+
+def _trusted_rows(gf, rows):
+    pos = attack_frame_positions(gf.tr, gf.ctx, np.asarray(rows))
+    n_extrap = 10 - pos["off_det"].sum(1) - pos["def_det"].sum(1)
+    pe = (pos["off_pe"].mean(1) + pos["def_pe"].mean(1)) / 2
+    return (n_extrap <= 2) & (pe <= 4.0)
+
+
+def attribute_holes(gf: GameField, holes: pd.DataFrame, lookback_s=1.0):
+    """Attribute each hole (not born after a gap) to the defender nearest its birthplace lookback_s earlier."""
     tr, ctx = gf.tr, gf.ctx
     row_of = tr.row_of_frame()
     mlook = matchup_lookup(gf.ev)
     lb = int(round(lookback_s * FPS))
     recs = []
-    hg = holes[holes.game == gf.g]
+    hg = holes[(holes.game == gf.g) & (~holes.after_gap)]
+    poss = gf.ev["possessions"]
     for _, h in hg.iterrows():
         f1 = int(h["birth_frame"])
         f0 = f1 - lb
         if f0 < 0 or f0 >= len(row_of) or row_of[f0] < 0 or row_of[f1] < 0:
             continue
         r0, r1 = int(row_of[f0]), int(row_of[f1])
-        if ctx.chance_idx[r0] != h["chance"] or ctx.chance_idx[r0] < 0:
-            continue  # the hole was born at the start of the chance: no 'before' to attribute
-        p0 = attack_frame_positions(tr, ctx, np.array([r0]))
-        p1 = attack_frame_positions(tr, ctx, np.array([r1]))
-        c = np.array([h["birth_x"], h["birth_y"]])
-        d0 = np.linalg.norm(p0["def_xy"][0] - c, axis=1)
-        k = int(d0.argmin())
-        did = int(p0["def_id"][0][k])
-        if did not in p1["def_id"][0]:
+        if ctx.chance_idx[r0] != h["chance"] or not _trusted_rows(gf, [r0, r1]).all():
             continue
-        k1 = int(np.flatnonzero(p1["def_id"][0] == did)[0])
-        d1 = np.linalg.norm(p1["def_xy"][0][k1] - c)
-        ball0, ball1 = p0["ball"][0, :2], p1["ball"][0, :2]
-        db0 = np.linalg.norm(p0["def_xy"][0][k] - ball0)
-        db1 = np.linalg.norm(p1["def_xy"][0][k1] - ball1)
-        handler0 = int(ctx.handler_id[r0])
-        man0, man1 = assigned(mlook, did, f0), assigned(mlook, did, f1)
-        if man0 >= 0 and man0 == handler0:
-            cause = "on-ball defender beaten"
-        elif man0 >= 0 and man1 >= 0 and man0 != man1:
-            cause = "switch"
-        elif db0 - db1 >= help_ft:
-            cause = "help toward the ball"
-        elif d1 - d0[k] < 2.0:
-            cause = "outpaced (did not move away)"
-        else:
-            cause = "drifted away"
-        poss = gf.ev["possessions"]
+        c = np.array([h["birth_x"], h["birth_y"]])
+        p0 = attack_frame_positions(tr, ctx, np.array([r0]))
+        d0 = np.linalg.norm(p0["def_xy"][0] - c, axis=1)
+        did = int(p0["def_id"][0][int(d0.argmin())])
+        out = classify_second(tr, ctx, mlook, did, r0, r1)
+        if out is None:
+            continue
+        cause, p0, p1, k0, k1 = out
         def_team = int(poss["defTeamId"].values[ctx.possession_idx[r0]]) if ctx.possession_idx[r0] >= 0 else -1
         recs.append(dict(game=gf.g, period=int(tr.period[r1]), birth_frame=f1, chance=int(h["chance"]), x=c[0], y=c[1],
-                         n_extrap=int(10 - p0["off_det"][0].sum() - p0["def_det"][0].sum()), def_id=did, def_team=def_team, cause=cause, dist_before=d0[k], dist_after=d1,
-                         moved_away=d1 - d0[k], ball_dist_change=db1 - db0, mass=h["max_mass"], lifetime_s=h["lifetime_s"],
-                         used=bool(h["used"])))
+                         def_id=did, def_team=def_team, cause=cause, dist_before=float(d0.min()),
+                         dist_after=float(np.linalg.norm(p1["def_xy"][0][k1] - c)),
+                         moved=float(np.linalg.norm(p1["def_xy"][0][k1] - p0["def_xy"][0][k0])),
+                         mass=h["max_mass"], lifetime_s=h["lifetime_s"], used=bool(h["used"])))
+    return pd.DataFrame(recs)
+
+
+def base_rate_seconds(gf: GameField, n=1500, seed=0, lookback_s=1.0):
+    """The same classification for random (defender, second) windows on trusted half-court samples: the base rate."""
+    tr, ctx = gf.tr, gf.ctx
+    row_of = tr.row_of_frame()
+    mlook = matchup_lookup(gf.ev)
+    rng = np.random.default_rng(seed + gf.g)
+    lb = int(round(lookback_s * FPS))
+    recs = []
+    for r1 in rng.choice(gf.rows, size=min(n, len(gf.rows)), replace=False):
+        f0 = int(tr.frame[r1]) - lb
+        if f0 < 0 or row_of[f0] < 0:
+            continue
+        r0 = int(row_of[f0])
+        if ctx.chance_idx[r0] != ctx.chance_idx[r1] or ctx.chance_idx[r0] < 0 or not _trusted_rows(gf, [r0, r1]).all():
+            continue
+        p0 = attack_frame_positions(tr, ctx, np.array([r0]))
+        did = int(p0["def_id"][0][int(rng.integers(5))])
+        out = classify_second(tr, ctx, mlook, did, r0, int(r1))
+        if out is not None:
+            recs.append(dict(game=gf.g, cause=out[0]))
     return pd.DataFrame(recs)
 
 

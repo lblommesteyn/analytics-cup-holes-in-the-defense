@@ -1,4 +1,4 @@
-# Video script: "Holes in the Defense" (≤ 3 minutes, ~420 spoken words)
+# Video script: "Holes in the Defense" (≤ 3 minutes)
 
 The rules require the video to be presented and voiced by you, and the README to be in your own words. Treat this as a draft:
 rewrite the lines the way you'd say them. Screen cues are in *[brackets]*; every visual is already in `figures/`.
@@ -20,16 +20,16 @@ I lined this up against every action SkillCorner tags. Picks and drives create s
 destroy it. A standard Voronoi model gets that backwards: it calls a closeout an offensive gain. Held out by game, the field also
 predicts what happens in the next three seconds better than spacing and defender-distance features.
 
-**1:30–2:15 · The finding** *[figures/fig4_who_leaves_holes.png]*
-Then I tracked about sixteen thousand holes and asked who left them. The answer isn't the beaten on-ball defender. Over half of
-all hole space opens when a defender **helps** toward the ball, and those holes are twice the size and get used twice as often.
-Help is the price of stopping the ball, and now it has a number. I'm careful here: in ten games this isn't stable enough to rate
-individual defenders, so I report causes, not names.
+**1:30–2:10 · Coaching uses** *[figures/fig6_coverages.png, then fig5_skip_pass.png]*
+Because everything is on one scale, coverage calls compare directly. Fighting over a screen goes with more space for the offense
+than switching or going under, and a show more than a drop. Those are associations, not effects, but the ordering is the
+coaching vocabulary. And the skip pass, which looks bad for team space, turns into an assist opportunity more often than any other pass.
 
-**2:15–2:40 · Coaching uses** *[figures/fig6_coverages.png, then fig5_skip_pass.png]*
-Because everything is on one scale, coverage calls compare directly: going under or switching concedes less than fighting over,
-and a show concedes more than a drop. And the skip pass, which looks bad for team space, delivers the most open shooter of any pass.
+**2:10–2:40 · What it can't do yet** *[figures/fig4_who_leaves_holes.png]*
+I also asked: who leaves the holes? My first answer was "help defense", and it was wrong. Once I compared against how often
+defenders do each thing anyway, every behaviour sits right at its base rate. Pinning a hole on the nearest defender doesn't assign
+blame. You need a counterfactual for where he should have been. I'm reporting that, because it's where this work goes next.
 
 **2:40–3:00 · Open source and next steps** *[GitHub repo page]*
 It's all open source: a pip-installable library and a pipeline that rebuilds every number from SkillCorner's public data.
-Next: a passing model that prices which holes are actually reachable, on full-season tracking. Thanks for watching.
+Next: counterfactual attribution, and a passing model that prices which holes are actually reachable. Thanks for watching.

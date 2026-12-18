@@ -38,7 +38,18 @@ def hole_labels(h, off_xy):
     return lab
 
 
+MAX_EXTRAP = 2  # a sample is trusted only if at most two players are extrapolated (and it is not a blind frame)
+USE_WINDOW = 5  # samples (1 s): a hole is used if the ball is held where it was within this window
+
+
 def track_game(g):
+    """Track holes across trusted 5 Hz samples of each chance.
+
+    Untrusted samples (blind frames, or more than MAX_EXTRAP extrapolated players) end every track: holes cannot be
+    linked across them, and a hole first seen right after one is flagged `after_gap` (its 'birth' may be the camera
+    returning, not the defense moving). A hole is `used` when an attacker holding the ball stands on a cell the hole
+    covered within the last second; `ball_through` keeps the old, looser flag (ball anywhere inside, e.g. in flight).
+    """
     tr, ev = load_tracking(g), load_events(g)
     ctx = build_frame_context(tr, ev)
     pf = pd.read_parquet(OUT_DIR / f"frames_{g}.parquet").sort_values("frame").reset_index(drop=True)
@@ -46,25 +57,36 @@ def track_game(g):
     V = np.load(CACHE_DIR / "value_maps_loo.npz")[str(g)]
     rows = pf["row"].values
     pos = attack_frame_positions(tr, ctx, rows)
-    holes = []  # dict(id, game, chance, birth_frame, death_frame, max_mass, used, birth_x, birth_y)
+    trusted = (~low_confidence(pf).values) & (pf["n_extrap"].values <= MAX_EXTRAP)
+    holes = []
     active = {}  # label -> hole index
+    recent = {}  # hole index -> list of (sample i, mask) over the last USE_WINDOW samples
     prev_lab = None
     prev_chance = None
     for i in range(len(pf)):
-        h = C[i] * V
-        lab = hole_labels(h, pos["off_xy"][i])
         chance = pf.loc[i, "chance_idx"]
         frame = pf.loc[i, "frame"]
+        if not trusted[i]:
+            active, prev_lab, prev_chance, recent = {}, None, None, {}
+            continue
+        h = C[i] * V
+        lab = hole_labels(h, pos["off_xy"][i])
         new_active = {}
-        if prev_lab is not None and chance == prev_chance and frame - pf.loc[i - 1, "frame"] <= 6:
+        linked = prev_lab is not None and chance == prev_chance and frame - pf.loc[i - 1, "frame"] <= 6
+        if linked:
             for L in np.unique(lab[lab > 0]):
                 mask = lab == L
                 overlap = prev_lab[mask]
                 overlap = overlap[overlap > 0]
                 if len(overlap):
                     pl = np.bincount(overlap).argmax()
-                    if pl in active and pl not in [v for v in new_active.values()]:
+                    if pl in active:  # a hole that splits continues as the same hole in every piece
                         new_active[L] = active[pl]
+        else:
+            recent = {}
+        bx, by = pos["ball"][i, :2]
+        gi, gj = int(round(bx - GRID_Q[0, 0])), int(round(by - GRID_Q[0, 1]))
+        ball_on_grid = 0 <= gi < NX and 0 <= gj < NY
         for L in np.unique(lab[lab > 0]):
             mask = lab == L
             mass = float((np.maximum(to_grid(h) - TAU, 0) * mask).sum())
@@ -76,14 +98,25 @@ def track_game(g):
                 holes[hidx]["n_samples"] += 1
             else:
                 holes.append(dict(game=g, chance=chance, birth_frame=frame, death_frame=frame, max_mass=mass, n_samples=1,
-                                  birth_x=GRID_Q[0, 0] + cx, birth_y=GRID_Q[0, 1] + cy, used=False))
+                                  birth_x=GRID_Q[0, 0] + cx, birth_y=GRID_Q[0, 1] + cy, after_gap=not linked,
+                                  birth_n_extrap=int(pf.loc[i, "n_extrap"]), used=False, ball_through=False))
                 new_active[L] = len(holes) - 1
-            # used: ball enters the hole region (within 2 ft of any cell)
             hidx = new_active[L]
-            bx, by = pos["ball"][i, :2]
-            gi, gj = int(round(bx - GRID_Q[0, 0])), int(round(by - GRID_Q[0, 1]))
-            if 0 <= gi < NX and 0 <= gj < NY and mask[gi, gj]:
-                holes[hidx]["used"] = True
+            if ball_on_grid and mask[gi, gj]:
+                holes[hidx]["ball_through"] = True
+            recent.setdefault(hidx, []).append((i, mask))
+        # used: the ball is held by an attacker standing where a hole was in the last second
+        handler = ctx.handler_id[rows[i]]
+        k = np.flatnonzero(pos["off_id"][i] == handler)
+        if handler > 0 and len(k):
+            hx, hy = pos["off_xy"][i][k[0]]
+            hi, hj = int(round(hx - GRID_Q[0, 0])), int(round(hy - GRID_Q[0, 1]))
+            if 0 <= hi < NX and 0 <= hj < NY:
+                for hidx, ms in recent.items():
+                    if not holes[hidx]["used"] and any(m[hi, hj] for j, m in ms if j < i):
+                        holes[hidx]["used"] = True
+        recent = {hidx: [(j, m) for j, m in ms if i - j < USE_WINDOW] for hidx, ms in recent.items()}
+        recent = {hidx: ms for hidx, ms in recent.items() if ms}
         active, prev_lab, prev_chance = new_active, lab, chance
     d = pd.DataFrame(holes)
     d["lifetime_s"] = (d["death_frame"] - d["birth_frame"]) / FPS + 0.2
@@ -94,7 +127,9 @@ def main():
     parts = [track_game(g) for g in GAME_IDS]
     holes = pd.concat(parts, ignore_index=True)
     holes.to_parquet(OUT_DIR / "holes.parquet", index=False)
-    L = [f"holes tracked: {len(holes)}  (tau={TAU}, >= {MIN_CELLS} cells, >= {OCC_R} ft from every offensive player)",
+    L = [f"holes tracked: {len(holes)}  (tau={TAU}, >= {MIN_CELLS} cells, >= {OCC_R} ft from every offensive player; trusted samples only)",
+         f"born right after a gap (chance start or camera cut): {holes.after_gap.mean():.3f}",
+         f"used (ball held where the hole was, within 1 s): {holes.used.mean():.3f}   ball passed through: {holes.ball_through.mean():.3f}",
          f"lifetime: median {holes.lifetime_s.median():.2f}s, mean {holes.lifetime_s.mean():.2f}s, p90 {holes.lifetime_s.quantile(.9):.2f}s",
          f"fraction used by the ball before closing: {holes.used.mean():.3f}",
          f"used-rate by lifetime: " + ", ".join(f"{lo}-{hi}s: {holes[(holes.lifetime_s >= lo) & (holes.lifetime_s < hi)].used.mean():.2f}" for lo, hi in [(0, 0.6), (0.6, 1.2), (1.2, 2.4), (2.4, 99)]),
