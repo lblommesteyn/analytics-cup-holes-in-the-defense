@@ -1,0 +1,52 @@
+Q1. Do passes find holes?  (complete half-court passes; openness O = best H within 4 ft of the player)
+passes: 2895
+distance             n  dA (team)  O passer  O receiver  O gained  to most open  assist opp
+<12 ft             783        1.5     1.008       1.037    +0.029          0.21        0.20
+12-20 ft          1110       -1.8     0.983       1.029    +0.047          0.23        0.22
+20-30 ft           814       -8.4     1.018       1.074    +0.056          0.31        0.24
+>30 ft (skip)      153      -17.7     1.019       1.102    +0.083          0.25        0.38
+all               2895       -3.5     1.000       1.046    +0.046          0.24        0.23
+('to most open' = receiver was the most open of the four teammates; a random choice would give 0.25)
+spearman(distance, openness gained) = 0.062 (p = 7.8e-04)
+assist opportunity from the receiver's state at release (leave-one-game-out AUC): nearest-defender distance 0.624, openness O 0.542, both 0.633
+'missed open man' (a teammate had O >= 1.0 pt while the receiver had < 0.5): 33 passes (1.1%)
+
+Q2. Who leaves the holes, and why?  (hole births attributed to the defender nearest the birthplace 1 s earlier)
+holes attributed: 14271 of 15795 (the rest are born at the start of a chance)
+vacating defender moved -0.1 ft further from the hole over the second (median); was 8.8 ft from it before
+cause                           share  mean mass  life (s)  used by ball
+drifted away                     0.10       65.7      2.25         0.117
+help toward the ball             0.43       65.0      2.14         0.095
+on-ball defender beaten          0.13       35.6      1.31         0.053
+outpaced (did not move away)     0.34       42.0      1.74         0.057
+switch                           0.01       20.7      0.90         0.050
+
+teams: holes vacated per 100 defensive half-court samples (5 Hz) and help share
+  BC MoraBanc Andorra          samples  4222  holes/100 19.56  mass/100  842.0  help 0.37  beaten 0.14  used 0.07
+  BC Barcelona                 samples  4060  holes/100 19.21  mass/100  911.5  help 0.45  beaten 0.14  used 0.09
+  CB UCAM Murcia               samples  4196  holes/100 16.80  mass/100  914.4  help 0.39  beaten 0.15  used 0.09
+  Basquet Girona               samples  3945  holes/100 16.05  mass/100  918.5  help 0.39  beaten 0.15  used 0.07
+  Bilbao Basket                samples  3824  holes/100 18.62  mass/100  942.8  help 0.47  beaten 0.16  used 0.07
+  Dreamland Gran Canaria       samples  7325  holes/100 17.67  mass/100  948.7  help 0.47  beaten 0.11  used 0.09
+  San Pablo Burgos             samples  3904  holes/100 16.34  mass/100  951.4  help 0.42  beaten 0.13  used 0.09
+  Bitci Baskonia               samples  4304  holes/100 17.57  mass/100  959.5  help 0.43  beaten 0.11  used 0.08
+  Leche Rio Breogan            samples  7254  holes/100 19.98  mass/100  964.5  help 0.42  beaten 0.12  used 0.07
+  Valencia BC                  samples  4304  holes/100 18.70  mass/100  969.8  help 0.42  beaten 0.14  used 0.08
+  Real Madrid                  samples  4229  holes/100 19.06  mass/100  986.8  help 0.38  beaten 0.12  used 0.06
+  BAXI Manresa                 samples  4438  holes/100 17.01  mass/100  996.2  help 0.40  beaten 0.13  used 0.07
+  Malaga                       samples  3755  holes/100 20.43  mass/100 1005.7  help 0.46  beaten 0.12  used 0.08
+  Club Joventut Badalona       samples  3851  holes/100 16.33  mass/100 1026.9  help 0.41  beaten 0.11  used 0.10
+  Coviran Granada              samples  3728  holes/100 17.38  mass/100 1062.7  help 0.47  beaten 0.10  used 0.10
+  Lenovo Tenerife              samples  2971  holes/100 18.14  mass/100 1081.3  help 0.43  beaten 0.10  used 0.09
+  Casademont Zaragoza          samples  7329  holes/100 20.86  mass/100 1088.8  help 0.44  beaten 0.12  used 0.07
+
+defenders with >= 5 min of half-court defence: 145; hole mass vacated per 100 samples, shrunk toward the mean (196.1)
+  range of shrunk rates: 133.0 to 298.3
+  spread (sd) across defenders 31.2; first-half vs second-half rank correlation 0.06 over 113 defenders with >= 2.5 min in each half
+
+Q3. Does openness at the shot convert?  (shooter openness 0.2 s before release)
+shots: 1349  spearman(O, shotQuality) = 0.280  spearman(O, closest defender) = -0.062
+  make AUC (all, n=1349): shotQuality 0.711  O 0.583  both 0.709
+  make AUC (twos, n=874): shotQuality 0.754  O 0.594  both 0.752
+  make AUC (threes, n=475): shotQuality 0.548  O 0.464  both 0.536
+  FG% by openness tercile: low O: 0.356, mid O: 0.392, high O: 0.507

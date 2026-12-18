@@ -205,3 +205,18 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# data and caches
+data/
+cache/
+.venv/
+*.part
+
+# large intermediate results (rebuilt by the pipeline)
+results/frames_*.parquet
+results/event_deltas.parquet
+results/event_curves.npz
+results/robustness_runs.parquet
+results/frame_targets.parquet
+results_published/
+logs/
