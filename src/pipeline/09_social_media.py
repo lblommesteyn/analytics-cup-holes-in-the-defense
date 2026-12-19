@@ -27,7 +27,7 @@ OFF, DEF, BALL, ACC = "#5aa9ff", "#ff5d52", "#f5b041", "#c084fc"
 
 
 def render(game=188630, f0=24725, t_before=2.0, t_after=4.0, name="drive", fps_out=10, title="A drive collapses the defense and the hole moves to the weak side", event_label="the drive",
-           mark_def=None, mark_label="", hole_xy=None, still_t=None):
+           mark_def=None, mark_label="", hole_xy=None, still_t=None, dpi=100, out_dir=None, trace=True):
     tr, ev = load_tracking(game), load_events(game)
     ctx = build_frame_context(tr, ev)
     V = np.load(CACHE_DIR / "value_maps_loo.npz")[str(game)]
@@ -52,15 +52,21 @@ def render(game=188630, f0=24725, t_before=2.0, t_after=4.0, name="drive", fps_o
     events["chance_idx"] = events["chanceId"].map(cmap).fillna(-1).astype(int)
     evs = events[(events.chance_idx == c0) & (events.frame >= frames[0]) & (events.frame <= frames[-1]) & (~events.kind.isin(["pass"]))]
 
-    fig = plt.figure(figsize=(9, 8.2), facecolor=BG)
-    gs = fig.add_gridspec(2, 1, height_ratios=[4.6, 1.5], hspace=0.12, left=0.04, right=0.96, top=0.93, bottom=0.08)
-    ax = fig.add_subplot(gs[0])
-    axl = fig.add_subplot(gs[1])
+    if trace:
+        fig = plt.figure(figsize=(9, 8.2), facecolor=BG, dpi=dpi)
+        gs = fig.add_gridspec(2, 1, height_ratios=[4.6, 1.5], hspace=0.12, left=0.04, right=0.96, top=0.93 if title else 0.98, bottom=0.08)
+        ax = fig.add_subplot(gs[0])
+        axl = fig.add_subplot(gs[1])
+    else:
+        fig = plt.figure(figsize=(8.6, 8.2), facecolor=BG, dpi=dpi)
+        ax = fig.add_axes([0.01, 0.01, 0.98, 0.98])
+        axl = None
     vmax = max(1.0, float(np.percentile(H, 99.5)))
 
     def draw(i):
         ax.clear()
-        axl.clear()
+        if axl is not None:
+            axl.clear()
         ax.set_facecolor(BG)
         plot_field(ax, H[i], vmax=vmax)
         ax.contour(GX, GY, to_grid(H[i]), levels=[0.5], colors="white", linewidths=0.8, alpha=0.8)
@@ -95,7 +101,10 @@ def render(game=188630, f0=24725, t_before=2.0, t_after=4.0, name="drive", fps_o
         ax.text(0.02, 0.97, f"t = {t[i]:+.1f} s", transform=ax.transAxes, color="white", fontsize=15, fontweight="bold", va="top", bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none", pad=4), zorder=8)
         ax.text(0.98, 0.97, f"A = {A[i]:.0f}", transform=ax.transAxes, color=ACC, fontsize=17, fontweight="bold", va="top", ha="right", bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none", pad=4), zorder=8)
         ax.text(0.98, 0.905, f"empty holes {A_hole[i]:.0f}", transform=ax.transAxes, color="white", fontsize=11, va="top", ha="right", bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none", pad=3), zorder=8)
-        ax.set_title(title, color="white", fontsize=13, pad=8)
+        if title:
+            ax.set_title(title, color="white", fontsize=13, pad=8)
+        if axl is None:
+            return []
         # A(t) trace
         axl.set_facecolor(BG)
         axl.plot(t, A, color=ACC, lw=1.2, alpha=0.25)
@@ -118,11 +127,12 @@ def render(game=188630, f0=24725, t_before=2.0, t_after=4.0, name="drive", fps_o
         return []
 
     anim = FuncAnimation(fig, draw, frames=len(frames), blit=False)
-    out = FIG_DIR / (f"{name}.gif" if name.startswith("hero") else f"social_{name}.gif")
+    od = out_dir or FIG_DIR
+    out = od / (f"{name}.gif" if (name.startswith("hero") or out_dir) else f"social_{name}.gif")
     anim.save(out, writer=PillowWriter(fps=fps_out), savefig_kwargs=dict(facecolor=BG))
     # hero still: the peak frame
     draw(int(np.argmax(A)) if still_t is None else int(np.argmin(np.abs(t - still_t))))
-    fig.savefig(FIG_DIR / (f"{name}_still.png" if name.startswith("hero") else f"social_{name}_still.png"), dpi=150, facecolor=BG)
+    fig.savefig(od / (f"{name}_still.png" if (name.startswith("hero") or out_dir) else f"social_{name}_still.png"), dpi=150, facecolor=BG)
     plt.close(fig)
     print(out, len(frames), "frames", f"{out.stat().st_size / 1e6:.1f} MB")
 
