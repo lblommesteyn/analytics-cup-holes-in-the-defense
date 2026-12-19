@@ -8,4 +8,7 @@ motion   per-player time-to-arrival models (Euclidean, velocity-aware, probabili
 control  team control fields C_O(q,t) from the motion models
 value    court value functions V(q)
 field    H = C * V and scalar advantage summaries A(t)
+api      frame_field(game_id, frame): the whole field for one frame in one call
 """
+
+from .api import frame_field  # noqa: F401

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 matplotlib.use("Agg")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from spaceholes.config import CACHE_DIR, FIG_DIR, FPS, GAME_IDS, OUT_DIR  # noqa: E402
 from spaceholes.control import control_kinematic, control_probabilistic, control_voronoi  # noqa: E402

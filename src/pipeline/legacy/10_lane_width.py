@@ -19,7 +19,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from scipy import ndimage
 
 matplotlib.use("Agg")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from spaceholes.config import CACHE_DIR, FIG_DIR, FPS, GRID_Q, GRID_X, GRID_Y, RIM  # noqa: E402
 from spaceholes.control import control_probabilistic  # noqa: E402

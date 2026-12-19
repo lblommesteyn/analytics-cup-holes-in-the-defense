@@ -31,14 +31,15 @@ warnings.filterwarnings("ignore")
 import pandas as pd
 from IPython.display import Image, display
 from spaceholes import figures as F, report
-from spaceholes.config import FIG_DIR
+from spaceholes.config import FIG_DIR, OUT_DIR
 
 # Set True to rebuild every result from SkillCorner's GitHub release (~10 min per game per core).
 RUN_PIPELINE = False
 if RUN_PIPELINE:
     import subprocess
     for s in ["01_compute_fields", "01b_value_maps", "02_event_analysis", "03_validation", "04_robustness", "07_action_values",
-              "08_hole_lifetimes", "12_deeper_questions", "05_case_studies", "13_slim_results", "14_hero", "15_figures"]:
+              "08_hole_lifetimes", "12_deeper_questions", "05_case_studies", "13_slim_results", "14_hero", "15_figures",
+              "16_shot_quality", "17_coverage_controls"]:
         subprocess.run([sys.executable, f"src/pipeline/{s}.py"], check=True)
 
 display(Image(str(FIG_DIR / "hero_drive_still.png"), width=560))   # animated: figures/hero_drive.gif
@@ -56,7 +57,7 @@ percentile drive with clean tracking.)*
 | **The measure** | $A$: court the offense reaches first × what a shot there is worth, five times a second, with SkillCorner's own tracking error built in |
 | **It's right where baselines are wrong** | picks +50, drives +44, closeouts −16 vs. no action; Voronoi calls the closeout an offensive gain |
 | **It predicts** | +0.04 AUC for a shot in the next 3 s over 16 spacing features, held out by game |
-| **One currency for coverages** | over +59, switch +36, under +29; a whipped off-ball screen goes with nothing |
+| **One currency for coverages** | switching or going under goes with ~23 less space than fighting over, after game and ball-handler fixed effects |
 | **The skip pass** | spends team space (−18), yet 38% of skips become assist opportunities (≤24% for other passes) |
 | **Not yet** | which defender left a hole: hole births follow what defenders were doing anyway |
 """)
@@ -164,20 +165,34 @@ code(r"""
 F.fig_coverages(d);
 """)
 md(r"""
-These are associations, not effects: defenses choose coverages by personnel and situation. Still, the ordering matches the
-coaching vocabulary. A handler fighting over goes with about 25 more than switching or going under, and a show with more than a
-drop. A step-up screen goes with more than twice the space of a wing screen, and a whipped off-ball screen with none.
+These are associations: defenses choose coverages by personnel and situation. To check them, I regressed each pick's change in
+$A$ on its coverage labels, controlling for screen location, the pre-pick level of $A$, game, and ball handler (fixed effects),
+with games resampled for intervals:
 
-## 6. Does openness convert?
+"""
+)
+code(r"""
+print(open(OUT_DIR / "coverage_controls.txt").read().split("+ game + ball-handler fixed effects")[1])
+""")
+md(r"""
+Switching or going under goes with about 23 less space than fighting over the screen, and a wing screen with about 20 less than a
+middle one. Both survive every control. **Show vs drop does not** (−4.5 [−15, +5]) once the ball handler is fixed, so I don't claim it.
+
+## 6. What makes a better shot? (the Cup theme)
+
+SkillCorner's `shotQuality` is a proprietary model. Held out by game, how much of it do location, shot type and the closest
+defender explain, and does the field add anything?
 """)
 code(r"""
+print(open(OUT_DIR / "shot_quality.txt").read().split("partial Spearman")[0])
 report.q3_table()
 """)
 md(r"""
-Field goal percentage rises from 36% to 51% across shooter-openness terciles. But openness adds nothing to SkillCorner's
-`shotQuality` as a predictor of the make (AUC 0.711 vs 0.709): their grade already contains the space, plus shot type and distance.
-For threes, nothing predicts the make in ten games. This is the honest scope of the field: it measures **how advantage is created
-and repaired**, not who converts it.
+**No.** Given where and how a shot is taken and the closest defender, the field adds nothing to `shotQuality` ($R^2$ 0.360 →
+0.363) and nothing to predicting the make. Field goal percentage does rise from 36% to 51% across shooter-openness terciles, but
+`shotQuality` already contains that. Possessions with more advantage shoot about 5 ft closer, with twice the rim share. That link
+disappears once you control for where the ball already was 1–3 s before the shot (partial ρ = +0.04, p = 0.16), so I don't claim
+it. This is the field's honest scope: it measures **how advantage is created and repaired**, not what makes a shot good.
 
 ## 7. Ablations
 """)

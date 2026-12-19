@@ -8,7 +8,7 @@ SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open 
 
 * **One number for advantage.** *Exploitable space* $A$: court the offense would reach first, weighted by its shot value, five times a second.
 * **Right where baselines are wrong.** Picks +50, drives +44, closeouts −16 against random moments with no action. Voronoi scores the closeout as an offensive *gain*.
-* **One currency for coverage calls.** A handler fighting over a screen goes with +59, switching +36, going under +29. A whipped off-ball screen goes with nothing.
+* **One currency for coverage calls.** Fighting over a screen +59, switching +36, going under +29; the gaps survive game and ball-handler fixed effects.
 * **The skip pass.** Team space falls while the ball is in the air (−18), yet 38% of skips become assist opportunities, against at most 24% for any other pass length.
 * **What it can't do yet.** Say *which defender* left a hole. Hole births track what defenders were doing anyway (§4).
 
@@ -35,26 +35,25 @@ Coaches talk about *advantage*: a screen puts a defender a step behind, a rotati
 * **Direction and size.** Screens and drives create space, and the closeout is the only action that destroys it. Nearly all of it is *empty* space: the defense pulled out of shape. Nothing was tuned; results hold against a shot-clock-matched null.
 * **Baselines fail.** Voronoi scores the closeout **+23**, because a defender sprinting at the ball gives up the cells behind him.
 * **Prediction.** Held out by game, the field adds 0.04 AUC to 16 spacing and defender features for "a shot in the next 3 s" (logistic, 0.72 → 0.77); gradient boosting narrows that below 0.01 but still improves prediction of SkillCorner's next-shot *quality* ($R^2$ 0.16 → 0.20).
-* **Robustness.** Resampling positions from their stated error, or varying any movement constant, keeps per-action changes correlated above 0.96. Only the control model matters (Voronoi: 0.39).
-* **Coverages (bottom).** These are associations, not effects: defenses choose coverages by personnel. Still, the ordering matches coaching vocabulary: over > switch > under, and show > drop. A step-up screen goes with more than twice the space of a wing screen.
+* **Robustness.** Resampling positions from their stated error, or varying any movement constant, keeps per-action changes correlated above 0.96.
+* **Coverages (bottom).** Switching or going under goes with 23 less space than fighting over, and a wing screen with 20 less than a middle one. Both survive game and ball-handler fixed effects (95% CIs exclude zero). Show vs drop doesn't survive. Still associations: defenses choose coverages.
 
 ## 4. What it finds, and what it doesn't
 
 **The skip pass spends space to buy a shot.** Team space falls most during a skip (−18; 95% CI with games resampled −33 to −2). Yet the receiver is more open than the passer, by +0.08 points [0.04, 0.12], and 38% [31–45%] of skips become assist opportunities.
 
-**Who leaves a hole? Not answerable yet, and that is a result.** I tracked 15,533 holes (trusted frames only), attributed each to the defender nearest its birthplace a second earlier, and classified his second (guarding the ball, switching, helping, standing still, moving elsewhere) alongside 13,576 random defender-seconds. Every behaviour precedes holes at almost exactly its base rate (ratios 0.85–1.04). An earlier version suggested "help leaves the holes"; that was the ball moving toward defenders, with no base rate. Per-defender rates are also unstable (first-half vs second-half rank correlation 0.16). The one difference: holes near the on-ball defender are bigger (1.44× the space).
+**Who leaves a hole? Not answerable yet, and that is a result.** I tracked 15,533 holes (trusted frames only), attributed each to the defender nearest its birthplace a second earlier, and classified his second (guarding the ball, switching, helping, standing still, moving elsewhere) alongside 13,576 random defender-seconds. Every behaviour precedes holes at almost exactly its base rate (ratios 0.85–1.04). An earlier version suggested "help leaves the holes"; that was the ball moving toward defenders, with no base rate. Per-defender rates are unstable too (split-half rank correlation 0.16).
 
-**Conversion.** Shooter openness lifts FG% from 36% to 51% across terciles but adds nothing to SkillCorner's `shotQuality`. The field measures how advantage is created, not who converts it.
+**Shot quality (the theme).** Given shot location, type and closest defender, the field adds nothing to SkillCorner's `shotQuality` (held-out $R^2$ 0.360 → 0.363) or to makes. High-advantage possessions do shoot 5 ft closer, but that vanishes once you control for where the ball already was. The field measures how advantage is created, not shot quality.
 
 ## 5. How a team would use it
 
 * **Scouting:** compare coverages against an opponent's actions in one currency.
 * **Film tagging:** big holes the ball never reached are advantages left on the floor.
-* **Research:** a reusable, uncertainty-aware control model for any SkillCorner game.
 
 ## 6. Limits
 
-Ten games. No defensive intent: sagging off a poor shooter registers as a hole, and the 0.5-point threshold counts much of the perimeter. One movement model for everyone. Next: counterfactual attribution and a passing model that prices *reachable* openness, on full-season tracking.
+Ten games. No defensive intent: sagging off a poor shooter registers as a hole. One movement model for everyone. Next: counterfactual attribution and a passing model that prices *reachable* openness, on full-season tracking.
 
 ## Reproduce
 
@@ -67,6 +66,6 @@ pip install -e .                                          # installs the spaceho
 jupyter nbconvert --to notebook --execute submission.ipynb   # ~2 min, reads results/, downloads one game
 ```
 
-Games download on first use from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball); no data is stored here. To rebuild every result, run `src/pipeline/01…15` in order (about 10 minutes per game per core). `src/spaceholes/` is the reusable library, `src/pipeline/` the stages, and `results/` the tables behind every number.
+Games download on first use from [SkillCorner/opendata-basketball](https://github.com/SkillCorner/opendata-basketball); no data is stored here. To rebuild every result, run `src/pipeline/01…15` in order (about 10 minutes per game per core). `src/spaceholes/` is the reusable library ([quickstart](docs/QUICKSTART.md); `pytest tests`), `src/pipeline/` the stages, `results/` the tables.
 
 *An early version of the field (without the hole tracking, attribution, pass and conversion analyses) was posted on my site in September 2026. Data © SkillCorner. Code: MIT ([LICENSE.md](LICENSE.md)).*

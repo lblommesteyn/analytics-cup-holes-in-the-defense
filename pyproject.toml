@@ -24,6 +24,9 @@ dependencies = [
     "ipykernel",
 ]
 
+[project.optional-dependencies]
+test = ["pytest"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["spaceholes*"]

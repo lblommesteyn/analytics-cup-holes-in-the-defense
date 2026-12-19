@@ -20,9 +20,9 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
-spec = importlib.util.spec_from_file_location("lane", ROOT / "src" / "pipeline" / "10_lane_width.py")
+spec = importlib.util.spec_from_file_location("lane", ROOT / "src" / "pipeline" / "legacy" / "10_lane_width.py")
 lane = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lane)
 
