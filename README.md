@@ -14,7 +14,7 @@ SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open 
 
 ## 1. The question
 
-Coaches talk about *advantage*: a screen puts a defender a step behind, a rotation repairs it. The play-by-play records only how the possession ended. I wanted one continuous measure of advantage, from broadcast tracking, that behaves the way basketball says it should.
+The main reason I did this was that I wanted to be able to quantify a lot of the basketball grammar of creating space and chasing opportunities, and do it in a unique way that hasn't quite been done with tracking data.
 
 ## 2. The model
 
