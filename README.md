@@ -2,7 +2,7 @@
 
 **A measure of offensive advantage from broadcast tracking that reads screens, drives, coverages and passes the way coaches do, where simpler models of space get the sign wrong.**
 
-SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open data · 🎬 [3-minute video](VIDEO_URL) · ▶️ [animated example](figures/hero_drive.gif) · 📓 [full analysis notebook](submission.ipynb)
+SkillCorner × PySport Analytics Cup 2.0 · Basketball · Liga ACB 2025-26 open data · 🎬 [3-minute video](https://youtu.be/9lhVEP5BxC0) · ▶️ [animated example](figures/hero_drive.gif) · 📓 [full analysis notebook](submission.ipynb)
 
 ### At a glance
 
